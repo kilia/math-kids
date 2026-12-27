@@ -476,7 +476,7 @@
   }
 
   .pad-side {
-    flex: 0 0 452px;
+    flex: 0 0 396px;
     display: flex;
     flex-direction: column;
     padding-top: 14px;
@@ -484,6 +484,7 @@
 
   .pad-label {
     flex: 0 0 auto;
+    margin-top: auto;
     font-size: 30px;
     font-weight: 700;
     opacity: 0.75;
@@ -492,30 +493,35 @@
   }
 
   .pad {
-    flex: 1 1 auto;
-    min-height: 0;
+    flex: 0 0 auto;
+    height: 600px;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(5, 1fr);
-    gap: 18px;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 14px;
   }
 
   .key {
     appearance: none;
-    border: 7px solid var(--ink);
+    border: 6px solid var(--ink);
     background: #fffdf6;
     color: var(--ink);
-    border-radius: 32px;
-    font-size: 84px;
+    border-radius: 24px;
+    font-size: 62px;
     font-weight: 700;
     line-height: 1;
     cursor: pointer;
-    box-shadow: 0 8px 0 var(--ink);
+    box-shadow: 0 6px 0 var(--ink);
     font-variant-numeric: tabular-nums;
   }
 
+  .key.wide {
+    grid-column: 1 / -1;
+    letter-spacing: 2px;
+  }
+
   .key:active {
-    transform: translateY(6px);
+    transform: translateY(4px);
     box-shadow: 0 2px 0 var(--ink);
   }
 
@@ -1623,20 +1629,19 @@
   });
 
   var pad = document.getElementById("pad");
-  for (var d = 1; d <= 10; d++) {
-    (function (n) {
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "key";
-      btn.textContent = String(n);
-      btn.setAttribute("aria-label", n === 10 ? "10" : String(n));
-      btn.addEventListener("pointerdown", function (e) {
-        e.preventDefault();
-        submit(n);
-      });
-      pad.appendChild(btn);
-    })(d);
-  }
+  var padOrder = [7, 8, 9, 4, 5, 6, 1, 2, 3, 10];
+  padOrder.forEach(function (n) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = n === 10 ? "key wide" : "key";
+    btn.textContent = String(n);
+    btn.setAttribute("aria-label", String(n));
+    btn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      submit(n);
+    });
+    pad.appendChild(btn);
+  });
 
   document.getElementById("start").addEventListener("click", startPractice);
   document.getElementById("again").addEventListener("click", startPractice);
