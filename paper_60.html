@@ -671,6 +671,19 @@
     max-width: 1100px;
   }
 
+  .hist-storage-warn {
+    color: var(--red);
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.5;
+    text-align: center;
+    max-width: 1150px;
+    border: 4px solid var(--red);
+    background: #fdecea;
+    border-radius: 18px;
+    padding: 14px 22px;
+  }
+
   .hist-list {
     flex: 1 1 auto;
     min-height: 0;
@@ -756,10 +769,6 @@
     padding-top: 3px;
   }
 
-  .hist-clear-btn {
-    font-size: 28px;
-    padding: 12px 36px;
-  }
 </style>
 </head>
 <body>
@@ -828,11 +837,11 @@
 
     <section id="history" class="setup hist-screen">
       <h2>历史记录</h2>
+      <p class="hist-storage-warn" id="hist-storage-warn" style="display:none"></p>
       <p class="hist-note" id="hist-empty">还没有完成记录。做完一卷 60 题后，准确率、错题和慢题会自动存到这台浏览器的本地记录里。</p>
       <div class="hist-list" id="hist-list"></div>
       <div class="done-actions">
         <button type="button" class="start" id="hist-back">返回</button>
-        <button type="button" class="ghost hist-clear-btn" id="hist-clear">清空历史</button>
       </div>
     </section>
 
@@ -866,7 +875,6 @@
   var SLIDE_IN_MS = 260;
   var SLOW_MS = 3000;
   var HISTORY_KEY = "paper60-history-v1";
-  var HISTORY_MAX = 100;
 
   var stage = document.getElementById("stage");
   var paperEl = document.getElementById("paper");
@@ -888,6 +896,7 @@
   var columnStarted = false;
   var startedAtWall = "";
   var historyReturnPhase = "init";
+  var historyStorageError = "";
   var current = 0;
   var column = 0;
   var columnStartActive = 0;
@@ -1320,13 +1329,33 @@
     return (Math.round(ms / 100) / 10).toFixed(1) + " 秒";
   }
 
+  function probeHistoryStorage() {
+    try {
+      var probe = HISTORY_KEY + "-probe";
+      localStorage.setItem(probe, "1");
+      var v = localStorage.getItem(probe);
+      localStorage.removeItem(probe);
+      if (v !== "1") throw new Error("写入后读不到测试值");
+      return true;
+    } catch (e) {
+      historyStorageError = (e && e.message) || String(e);
+      return false;
+    }
+  }
+
   function loadHistory() {
     try {
       var raw = localStorage.getItem(HISTORY_KEY);
-      if (!raw) return [];
+      if (!raw) {
+        historyStorageError = "";
+        return [];
+      }
       var arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr : [];
+      if (!Array.isArray(arr)) throw new Error("记录格式不正确");
+      historyStorageError = "";
+      return arr;
     } catch (e) {
+      historyStorageError = (e && e.message) || String(e);
       return [];
     }
   }
@@ -1335,13 +1364,11 @@
     try {
       var arr = loadHistory();
       arr.unshift(rec);
-      if (arr.length > HISTORY_MAX) arr = arr.slice(0, HISTORY_MAX);
       localStorage.setItem(HISTORY_KEY, JSON.stringify(arr));
-    } catch (e) {}
-  }
-
-  function clearHistory() {
-    try { localStorage.removeItem(HISTORY_KEY); } catch (e) {}
+      historyStorageError = "";
+    } catch (e) {
+      historyStorageError = (e && e.message) || String(e);
+    }
   }
 
   function fmtDateTime(iso) {
@@ -1388,11 +1415,26 @@
   function renderHistory() {
     var listEl = document.getElementById("hist-list");
     var emptyEl = document.getElementById("hist-empty");
-    var clearBtn = document.getElementById("hist-clear");
+    var warnEl = document.getElementById("hist-storage-warn");
     listEl.innerHTML = "";
-    var arr = loadHistory();
-    emptyEl.style.display = arr.length ? "none" : "";
-    clearBtn.style.display = arr.length ? "" : "none";
+    var storageOk = probeHistoryStorage();
+    var arr = storageOk ? loadHistory() : [];
+    var storageBad = !storageOk || !!historyStorageError;
+    if (storageBad) {
+      if (!storageOk) {
+        warnEl.textContent = window.location.protocol === "file:"
+          ? "无法访问本地浏览器记录：直接打开本地文件时，浏览器禁止访问本地存储，历史记录无法保存和读取。请改用线上地址打开：https://kilia.github.io/math-kids/paper_60.html"
+          : "无法访问本地浏览器记录：浏览器本地存储不可用，历史记录无法保存和读取。请关闭无痕浏览模式，或换一个浏览器后重试。";
+      } else {
+        warnEl.textContent = "无法读取本地历史记录（记录可能已损坏）：" +
+          String(historyStorageError).slice(0, 120) +
+          "。旧记录无法恢复时，再完成一卷后系统会重新写入可用的记录。";
+      }
+      warnEl.style.display = "";
+    } else {
+      warnEl.style.display = "none";
+    }
+    emptyEl.style.display = (!arr.length && !storageBad) ? "" : "none";
     for (var r = 0; r < arr.length; r++) {
       (function (rec) {
         var card = document.createElement("div");
@@ -1634,7 +1676,7 @@
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = n === 10 ? "key wide" : "key";
-    btn.textContent = String(n);
+    btn.textContent = n === 10 ? "0（10）" : String(n);
     btn.setAttribute("aria-label", String(n));
     btn.addEventListener("pointerdown", function (e) {
       e.preventDefault();
@@ -1650,13 +1692,6 @@
   document.getElementById("hist-back").addEventListener("click", function () {
     if (state.phase === "history") setPhase(historyReturnPhase);
   });
-  document.getElementById("hist-clear").addEventListener("click", function () {
-    if (window.confirm("确定清空全部历史记录吗？")) {
-      clearHistory();
-      renderHistory();
-    }
-  });
-
   document.addEventListener("keydown", function (e) {
     if (e.repeat || state.phase !== "play") return;
     if (e.key >= "1" && e.key <= "9") {
