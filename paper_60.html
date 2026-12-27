@@ -141,13 +141,41 @@
   .timer-box b { min-width: 2.4em; }
 
   #play { display: none; flex: 1 1 auto; min-height: 0; }
-  #setup, #done, #rest { display: none; }
+  #setup, #done, #rest, #history { display: none; }
   #stage.init #setup,
   #stage.done #done,
-  #stage.rest #rest { display: flex; }
+  #stage.rest #rest,
+  #stage.history #history { display: flex; }
   #stage.play #play { display: flex; }
   #stage.init .stats,
-  #stage.init .timer-box { visibility: hidden; }
+  #stage.init .timer-box,
+  #stage.history .stats,
+  #stage.history .timer-box { visibility: hidden; }
+  #stage.play .history-btn,
+  #stage.rest .history-btn,
+  #stage.history .history-btn { visibility: hidden; }
+
+  .history-btn {
+    appearance: none;
+    align-self: flex-end;
+    margin-bottom: 10px;
+    border: 3px solid var(--ink);
+    background: var(--chip);
+    color: var(--ink);
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 9px 20px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 rgba(36, 50, 74, 0.28);
+    flex: 0 0 auto;
+  }
+
+  .history-btn:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 rgba(36, 50, 74, 0.28);
+  }
 
   .setup {
     flex: 1 1 auto;
@@ -620,6 +648,112 @@
     font-weight: 700;
     color: var(--green);
   }
+
+  /* 历史记录 */
+  .hist-screen {
+    justify-content: flex-start;
+    padding-top: 10px;
+  }
+
+  .hist-screen h2 { font-size: 56px; }
+
+  .hist-note {
+    font-size: 28px;
+    opacity: 0.7;
+    text-align: center;
+    line-height: 1.5;
+    max-width: 1100px;
+  }
+
+  .hist-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 1200px;
+    max-width: 100%;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 6px 12px 12px;
+  }
+
+  .hist-card {
+    flex: 0 0 auto;
+    background: var(--chip);
+    border: 4px solid var(--ink);
+    border-radius: 22px;
+    padding: 14px 22px 16px;
+    text-align: left;
+  }
+
+  .hist-head {
+    font-size: 30px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding-bottom: 4px;
+  }
+
+  .hist-meta {
+    font-size: 26px;
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+    padding-bottom: 8px;
+  }
+
+  .hist-line {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding-top: 6px;
+  }
+
+  .hist-label {
+    flex: 0 0 auto;
+    font-size: 26px;
+    font-weight: 700;
+    opacity: 0.7;
+    padding-top: 3px;
+  }
+
+  .hist-chips {
+    flex: 1 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .hist-chip {
+    border-radius: 999px;
+    padding: 2px 14px;
+    font-size: 24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    border: 3px solid var(--ink);
+    background: #fffdf6;
+  }
+
+  .hist-chip.wrong {
+    background: #fdecea;
+    border-color: var(--red);
+  }
+
+  .hist-chip.slow {
+    background: #fff4e5;
+    border-color: var(--orange);
+  }
+
+  .hist-none {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--green);
+    padding-top: 3px;
+  }
+
+  .hist-clear-btn {
+    font-size: 28px;
+    padding: 12px 36px;
+  }
 </style>
 </head>
 <body>
@@ -629,6 +763,7 @@
         <h1>60题计时卷</h1>
         <p>数字都是 1 到 10 · 共 60 题</p>
       </div>
+      <button type="button" class="history-btn" id="history-btn">历史</button>
       <div class="stat timer-box"><b id="timer">00:00</b><span>用时</span></div>
       <div class="stats">
         <div class="stat"><b id="st-total">0/60</b><span>做了</span></div>
@@ -685,6 +820,16 @@
       </div>
     </section>
 
+    <section id="history" class="setup hist-screen">
+      <h2>历史记录</h2>
+      <p class="hist-note" id="hist-empty">还没有完成记录。做完一卷 60 题后，准确率、错题和慢题会自动存到这台浏览器的本地记录里。</p>
+      <div class="hist-list" id="hist-list"></div>
+      <div class="done-actions">
+        <button type="button" class="start" id="hist-back">返回</button>
+        <button type="button" class="ghost hist-clear-btn" id="hist-clear">清空历史</button>
+      </div>
+    </section>
+
     <div id="play">
       <div class="play-row">
         <section class="paper" id="paper">
@@ -714,6 +859,8 @@
   var SLIDE_OUT_MS = 230;
   var SLIDE_IN_MS = 260;
   var SLOW_MS = 3000;
+  var HISTORY_KEY = "paper60-history-v1";
+  var HISTORY_MAX = 100;
 
   var stage = document.getElementById("stage");
   var paperEl = document.getElementById("paper");
@@ -733,6 +880,8 @@
   var questionStartActive = 0;
   var transitioning = false;
   var columnStarted = false;
+  var startedAtWall = "";
+  var historyReturnPhase = "init";
   var current = 0;
   var column = 0;
   var columnStartActive = 0;
@@ -1165,6 +1314,136 @@
     return (Math.round(ms / 100) / 10).toFixed(1) + " 秒";
   }
 
+  function loadHistory() {
+    try {
+      var raw = localStorage.getItem(HISTORY_KEY);
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveHistory(rec) {
+    try {
+      var arr = loadHistory();
+      arr.unshift(rec);
+      if (arr.length > HISTORY_MAX) arr = arr.slice(0, HISTORY_MAX);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(arr));
+    } catch (e) {}
+  }
+
+  function clearHistory() {
+    try { localStorage.removeItem(HISTORY_KEY); } catch (e) {}
+  }
+
+  function fmtDateTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso || "");
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) +
+      " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+  }
+
+  function modeLabel(mode) {
+    return mode === "add" ? "加法" : (mode === "sub" ? "减法" : "加减混合");
+  }
+
+  function exprTextOf(q) {
+    return q.a + (q.op === "+" ? "＋" : "－") + q.b + "＝" + q.ans;
+  }
+
+  function histLine(labelText, chipTexts, kind) {
+    var line = document.createElement("div");
+    line.className = "hist-line";
+    var label = document.createElement("span");
+    label.className = "hist-label";
+    label.textContent = labelText;
+    line.appendChild(label);
+    if (!chipTexts.length) {
+      var none = document.createElement("span");
+      none.className = "hist-none";
+      none.textContent = "无";
+      line.appendChild(none);
+      return line;
+    }
+    var chips = document.createElement("span");
+    chips.className = "hist-chips";
+    for (var i = 0; i < chipTexts.length; i++) {
+      var chip = document.createElement("span");
+      chip.className = "hist-chip " + kind;
+      chip.textContent = chipTexts[i];
+      chips.appendChild(chip);
+    }
+    line.appendChild(chips);
+    return line;
+  }
+
+  function renderHistory() {
+    var listEl = document.getElementById("hist-list");
+    var emptyEl = document.getElementById("hist-empty");
+    var clearBtn = document.getElementById("hist-clear");
+    listEl.innerHTML = "";
+    var arr = loadHistory();
+    emptyEl.style.display = arr.length ? "none" : "";
+    clearBtn.style.display = arr.length ? "" : "none";
+    for (var r = 0; r < arr.length; r++) {
+      (function (rec) {
+        var card = document.createElement("div");
+        card.className = "hist-card";
+
+        var head = document.createElement("div");
+        head.className = "hist-head";
+        head.textContent = fmtDateTime(rec.startedAt) + " · " + modeLabel(rec.mode) +
+          (rec.restOn ? " · 每列歇5秒" : "");
+        card.appendChild(head);
+
+        var metaParts = [
+          "对了 " + rec.correct + "/" + rec.total,
+          "准确率 " + rec.rate + "%",
+          "总用时 " + formatTenths(rec.totalMs)
+        ];
+        if (rec.columns) {
+          for (var c = 0; c < rec.columns.length; c++) {
+            var cs = rec.columns[c];
+            if (cs) {
+              metaParts.push("第" + (c + 1) + "列 " + cs.ok + "/" + cs.total +
+                " · " + formatTenths(cs.ms));
+            }
+          }
+        }
+        var meta = document.createElement("div");
+        meta.className = "hist-meta";
+        meta.textContent = metaParts.join("  ");
+        card.appendChild(meta);
+
+        var wrongTexts = [];
+        var wrong = rec.wrong || [];
+        for (var wi = 0; wi < wrong.length; wi++) {
+          wrongTexts.push(exprTextOf(wrong[wi]) + "（填" + wrong[wi].filled + "）");
+        }
+        card.appendChild(histLine("错题", wrongTexts, "wrong"));
+
+        var slowTexts = [];
+        var slow = rec.slow || [];
+        for (var si = 0; si < slow.length; si++) {
+          slowTexts.push(exprTextOf(slow[si]) + " · " + formatSeconds(slow[si].ms) +
+            (slow[si].filled !== slow[si].ans ? "（填" + slow[si].filled + "）" : ""));
+        }
+        card.appendChild(histLine("慢题", slowTexts, "slow"));
+
+        listEl.appendChild(card);
+      })(arr[r]);
+    }
+  }
+
+  function openHistory() {
+    if (state.phase !== "init" && state.phase !== "done") return;
+    historyReturnPhase = state.phase;
+    renderHistory();
+    setPhase("history");
+  }
+
   function finishPaper() {
     if (!allAnswered()) return;
     pauseClock();
@@ -1174,6 +1453,39 @@
     var ok = countCorrect();
     var rate = Math.round((ok / TOTAL) * 100);
     var modeName = state.mode === "add" ? "加法" : (state.mode === "sub" ? "减法" : "加减混合");
+
+    var wrongRec = [];
+    var slowRec = [];
+    var ri;
+    for (ri = 0; ri < TOTAL; ri++) {
+      if (answers[ri] !== paper[ri].ans) {
+        wrongRec.push({
+          a: paper[ri].a, op: paper[ri].op, b: paper[ri].b,
+          ans: paper[ri].ans, filled: answers[ri]
+        });
+      }
+    }
+    var slowNow = slowQuestions();
+    for (ri = 0; ri < slowNow.length; ri++) {
+      var sq0 = paper[slowNow[ri].idx];
+      slowRec.push({
+        a: sq0.a, op: sq0.op, b: sq0.b,
+        ans: sq0.ans, ms: slowNow[ri].ms, filled: answers[slowNow[ri].idx]
+      });
+    }
+    saveHistory({
+      startedAt: startedAtWall || new Date().toISOString(),
+      mode: state.mode,
+      restOn: state.restOn,
+      correct: ok,
+      total: TOTAL,
+      rate: rate,
+      totalMs: elapsedActive(),
+      columns: columnStats,
+      wrong: wrongRec,
+      slow: slowRec
+    });
+
     document.getElementById("done-mode").textContent =
       modeName + " · 60 题 · 对了 " + ok + " 道";
     document.getElementById("done-score").innerHTML = rate + "<span>分</span>";
@@ -1279,6 +1591,7 @@
     column = 0;
     current = 0;
     columnStarted = false;
+    startedAtWall = new Date().toISOString();
     lastSubmitAt = 0;
     setPhase("play");
     accumulatedMs = 0;
@@ -1328,6 +1641,16 @@
   document.getElementById("start").addEventListener("click", startPractice);
   document.getElementById("again").addEventListener("click", startPractice);
   document.getElementById("rechoose").addEventListener("click", enterInit);
+  document.getElementById("history-btn").addEventListener("click", openHistory);
+  document.getElementById("hist-back").addEventListener("click", function () {
+    if (state.phase === "history") setPhase(historyReturnPhase);
+  });
+  document.getElementById("hist-clear").addEventListener("click", function () {
+    if (window.confirm("确定清空全部历史记录吗？")) {
+      clearHistory();
+      renderHistory();
+    }
+  });
 
   document.addEventListener("keydown", function (e) {
     if (e.repeat || state.phase !== "play") return;
